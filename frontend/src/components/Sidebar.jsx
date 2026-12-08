@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  Users, Building2, Calendar, LogOut, Shield, ChevronRight, X, ClipboardList, CalendarCheck
+  Users, Building2, Calendar, LogOut, Shield, ChevronRight, X, ClipboardList, CalendarCheck, CheckCircle2
 } from 'lucide-react';
 import tvsLogo from '../assets/tvs-logo.png';
 
@@ -27,6 +27,7 @@ export default function Sidebar({
   } else if (isTrainer) {
     navItems = [
       { id: 'calendar', label: 'My Training Calendar', icon: Calendar },
+      { id: 'attendance', label: 'Attendance', icon: CheckCircle2 },
       { id: 'requests', label: 'Session Requests & List', icon: ClipboardList },
     ];
   }

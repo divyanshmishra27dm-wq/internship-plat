@@ -4,6 +4,8 @@ import Sidebar from './components/Sidebar';
 import LoginPage from './views/LoginPage';
 import DeliveryHeadView from './views/DeliveryHeadView';
 import MentorView from './views/MentorView';
+import TrainerAttendancePage from './views/TrainerAttendancePage';
+import TrainerAttendanceHistory from './views/TrainerAttendanceHistory';
 import tvsLogo from './assets/tvs-logo.png';
 import { api, getStoredUser, clearAuth, setStoredUser } from './api';
 
@@ -12,6 +14,7 @@ export default function App() {
   const [currentView, setCurrentView] = useState(() => localStorage.getItem('tvs_active_view') || 'bookings');
   const [loading, setLoading] = useState(true);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+  const [attendanceBookingId, setAttendanceBookingId] = useState(null);
 
   const isAdminRole = (role) => ['ADMIN', 'DELIVERY_HEAD', 'PLACEMENT_TEAM'].includes(role);
   const isTrainerRole = (role) => ['TRAINER', 'MENTOR'].includes(role);
@@ -21,7 +24,7 @@ export default function App() {
 
     const savedView = localStorage.getItem('tvs_active_view');
     const adminViews = ['bookings', 'mentors', 'centres'];
-    const trainerViews = ['calendar', 'requests'];
+    const trainerViews = ['calendar', 'attendance', 'checkin', 'requests'];
 
     let allowedViews = [];
     let defaultView = 'bookings';
@@ -111,8 +114,28 @@ export default function App() {
           {isAdminRole(currentUser.role) && (
             <DeliveryHeadView currentView={currentView} currentUser={currentUser} />
           )}
-          {isTrainerRole(currentUser.role) && (
-            <MentorView currentView={currentView} currentUser={currentUser} />
+          {isTrainerRole(currentUser.role) && currentView === 'attendance' && (
+            <TrainerAttendanceHistory currentUser={currentUser} />
+          )}
+          {isTrainerRole(currentUser.role) && currentView === 'checkin' && (
+            <TrainerAttendancePage
+              currentUser={currentUser}
+              initialBookingId={attendanceBookingId}
+              onBackToCalendar={() => {
+                setCurrentView('calendar');
+                localStorage.setItem('tvs_active_view', 'calendar');
+              }}
+            />
+          )}
+          {isTrainerRole(currentUser.role) && currentView !== 'attendance' && currentView !== 'checkin' && (
+            <MentorView
+              currentView={currentView}
+              onOpenAttendance={(bookingId) => {
+                setAttendanceBookingId(bookingId);
+                setCurrentView('checkin');
+                localStorage.setItem('tvs_active_view', 'checkin');
+              }}
+            />
           )}
         </main>
       </div>

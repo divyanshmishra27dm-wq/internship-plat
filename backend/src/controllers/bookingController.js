@@ -545,7 +545,7 @@ const getTodayYMD = () => {
 // PUT /api/bookings/:id/mark-attendance (Trainer marks attendance on session day with geotagging)
 const markAttendance = async (req, res) => {
   try {
-    const { latitude, longitude, accuracy } = req.body;
+    const { latitude, longitude, accuracy, selfieDataUrl } = req.body;
     const booking = await TrainingBooking.findById(req.params.id)
       .populate('centre')
       .populate('bookedBy', 'name email');
@@ -572,6 +572,13 @@ const markAttendance = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: 'Geotagging location is required. Please enable location access in your browser/system.',
+      });
+    }
+
+    if (!selfieDataUrl || typeof selfieDataUrl !== 'string' || !selfieDataUrl.startsWith('data:image/')) {
+      return res.status(400).json({
+        success: false,
+        message: 'A live selfie photo is required to mark attendance.',
       });
     }
 
@@ -602,6 +609,7 @@ const markAttendance = async (req, res) => {
       distanceMeters,
       capturedAt: new Date(),
     };
+    booking.attendanceSelfie = selfieDataUrl;
     await booking.save();
 
     const metadata = buildBookingMetadata(booking, booking.centre, req.user, booking.bookedBy);

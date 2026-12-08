@@ -86,6 +86,9 @@ const trainingBookingSchema = new mongoose.Schema({
     distanceMeters: Number,
     capturedAt: Date,
   },
+  attendanceSelfie: {
+    type: String, // base64 JPEG data URL
+  },
   sessionStarted: {
     type: Boolean,
     default: false,

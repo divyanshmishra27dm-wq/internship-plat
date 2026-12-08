@@ -51,7 +51,7 @@ const getDistanceMeters = (lat1, lon1, lat2, lon2) => {
   return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 };
 
-export default function MentorView({ currentView = 'calendar' }) {
+export default function MentorView({ currentView = 'calendar', onOpenAttendance }) {
   const [activeTab, setActiveTab] = useState(currentView);
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -740,139 +740,54 @@ export default function MentorView({ currentView = 'calendar' }) {
                 </div>
               )}
 
-              {/* Actions for ACCEPTED (Session-day Geotagging + Attendance + Start, & 2-day cancellation rule) */}
+              {/* Actions for ACCEPTED (Show Attendance CTA ONLY on the session date + 2-day cancellation rule) */}
               {selectedBooking.status === 'ACCEPTED' && (() => {
                 const daysLeft = getDaysUntilSession(selectedBooking.date, selectedBooking.startTime);
                 const canDirectCancel = daysLeft >= 2;
-                const isSessionToday = selectedBooking.date === todayYMD;
-                const distanceFromCentre = geoLocation
-                  ? getDistanceMeters(
-                      geoLocation.latitude,
-                      geoLocation.longitude,
-                      selectedBooking.centre?.latitude,
-                      selectedBooking.centre?.longitude
-                    )
-                  : null;
-                const isWithin50m =
-                  distanceFromCentre !== null && distanceFromCentre <= MAX_GEOFENCE_RADIUS_METERS;
+                const endD = selectedBooking.endDate || selectedBooking.date;
+                const isSessionToday = todayYMD >= selectedBooking.date && todayYMD <= endD;
 
                 return (
                   <div className="pt-2 border-t border-slate-100 space-y-3">
-                    {/* Session Day Check-In & Start */}
-                    {isSessionToday ? (
-                      <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 space-y-3">
+                    {/* Dedicated Attendance & Start Session Journey CTA — ONLY on session date */}
+                    {isSessionToday && (
+                      <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
                           <div className="text-xs font-extrabold text-tvs-blue flex items-center gap-1.5">
                             <Navigation className="w-4 h-4" />
-                            Session Day Check-In ({selectedBooking.date})
+                            Session Day Check-In &amp; Attendance
                           </div>
-                          {selectedBooking.sessionStarted && (
+                          {selectedBooking.sessionStarted ? (
                             <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold uppercase">
                               Session Started
                             </span>
-                          )}
+                          ) : selectedBooking.attendanceMarked ? (
+                            <span className="px-2 py-0.5 rounded-full bg-tvs-blue text-white text-[10px] font-extrabold uppercase">
+                              Attendance Marked
+                            </span>
+                          ) : null}
                         </div>
 
-                        {/* Step 1: Enable Geotagging */}
-                        {!selectedBooking.attendanceMarked && (
-                          <div className="space-y-2">
-                            <button
-                              type="button"
-                              onClick={handleEnableGeotagging}
-                              disabled={capturingGeo}
-                              className="w-full py-2 px-3 rounded-xl bg-white hover:bg-slate-50 border border-blue-300 text-tvs-blue text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
-                            >
-                              {capturingGeo ? (
-                                <>
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> Capturing Geotagged Location...
-                                </>
-                              ) : (
-                                <>
-                                  <MapPin className="w-3.5 h-3.5 text-tvs-red" />
-                                  {geoLocation ? 'Re-capture Geotagged Location' : '1. Enable Geotagging & Capture Location'}
-                                </>
-                              )}
-                            </button>
+                        <p className="text-[11px] text-slate-600">
+                          Verify your location (within 50m), click a selfie, mark your attendance, and start the session.
+                        </p>
 
-                            {geoError && (
-                              <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-[11px] text-red-700">
-                                {geoError}
-                              </div>
-                            )}
-
-                            {geoLocation && (
-                              <div className={`p-2.5 rounded-lg border text-[11px] space-y-1 ${
-                                isWithin50m
-                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                                  : 'bg-red-50 border-red-200 text-red-800'
-                              }`}>
-                                <div className="flex items-center justify-between">
-                                  <span className="font-bold flex items-center gap-1">
-                                    {isWithin50m ? (
-                                      <><CheckCircle2 className="w-3.5 h-3.5" /> Within 50m Geofence</>
-                                    ) : (
-                                      <><AlertTriangle className="w-3.5 h-3.5" /> Outside 50m Radius</>
-                                    )}
-                                  </span>
-                                  <span className="font-mono text-[10px]">
-                                    {geoLocation.latitude.toFixed(5)}, {geoLocation.longitude.toFixed(5)}
-                                  </span>
-                                </div>
-                                <div className="text-[10px] font-semibold">
-                                  {distanceFromCentre !== null
-                                    ? isWithin50m
-                                      ? `Distance from ${selectedBooking.centre?.name}: ${distanceFromCentre}m (Allowed <= 50m)`
-                                      : `You are ${distanceFromCentre}m away from ${selectedBooking.centre?.name}. You must be within 50m to mark attendance.`
-                                    : 'Centre coordinates unavailable to verify 50m radius.'}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        {/* Already marked attendance info */}
-                        {selectedBooking.attendanceMarked && (
-                          <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-800 space-y-0.5">
-                            <div className="font-extrabold flex items-center gap-1">
-                              <CheckCircle2 className="w-3.5 h-3.5" /> Attendance Marked
-                            </div>
-                            {selectedBooking.attendanceLocation?.latitude && (
-                              <div className="font-mono text-[10px]">
-                                Geotag: {selectedBooking.attendanceLocation.latitude.toFixed(5)}, {selectedBooking.attendanceLocation.longitude.toFixed(5)}
-                                {typeof selectedBooking.attendanceLocation.distanceMeters === 'number'
-                                  ? ` (${selectedBooking.attendanceLocation.distanceMeters}m from centre)`
-                                  : ''}
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        {/* Step 2 & 3: Mark My Attendance -> Start Session */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {onOpenAttendance && (
                           <button
                             type="button"
-                            disabled={actionLoading || selectedBooking.attendanceMarked || !geoLocation || !isWithin50m}
-                            onClick={() => handleMarkAttendance(selectedBooking._id)}
-                            className="py-2.5 px-3 rounded-xl bg-tvs-blue hover:bg-tvs-darkBlue text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-40"
-                          >
-                            <Check className="w-3.5 h-3.5" />
-                            {selectedBooking.attendanceMarked ? 'Attendance Marked' : '2. Mark My Attendance'}
-                          </button>
-
-                          <button
-                            type="button"
-                            disabled={actionLoading || !selectedBooking.attendanceMarked || selectedBooking.sessionStarted}
-                            onClick={() => handleStartSession(selectedBooking._id)}
-                            className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-40"
+                            onClick={() => {
+                              const id = selectedBooking._id;
+                              setSelectedBooking(null);
+                              onOpenAttendance(id);
+                            }}
+                            className="w-full py-2.5 px-4 rounded-xl bg-tvs-blue hover:bg-tvs-darkBlue text-white text-xs font-bold flex items-center justify-center gap-2 shadow-xs"
                           >
                             <Play className="w-3.5 h-3.5" />
-                            {selectedBooking.sessionStarted ? 'Session Started' : '3. Start Session'}
+                            {selectedBooking.sessionStarted
+                              ? 'View Attendance & Session Log'
+                              : 'Go to Trainer Attendance & Start Session →'}
                           </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600">
-                        On the session day (<span className="font-bold">{selectedBooking.date}</span>), enable geotagging here to mark your attendance and start the session.
+                        )}
                       </div>
                     )}
 
