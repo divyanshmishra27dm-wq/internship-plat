@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
-import indiaBoundary from '../assets/india_boundary_simplified.json';
+import indiaStates from '../assets/india_states.json';
 import { Users, Building2, CalendarCheck, MapPin, RotateCcw } from 'lucide-react';
 
 const STATE_CENTROIDS = {
@@ -32,13 +32,21 @@ const STATE_CENTROIDS = {
   'Tamil Nadu': [11.1271, 78.6569],
 };
 
+const STATE_NAME_ALIASES = {
+  Orissa: 'Odisha',
+  Uttaranchal: 'Uttarakhand',
+  'Jammu and Kashmir': 'Jammu & Kashmir',
+};
+
+const normalizeStateName = (raw) => STATE_NAME_ALIASES[raw] || raw;
+
 const INDIA_BOUNDS = [[7.0, 68.0], [35.5, 97.5]];
 
 const getIntensityColor = (count) => {
-  if (!count || count <= 0) return { bg: '#CBD5E1', border: '#94A3B8', text: '#475569', fill: '#E2E8F0' };
-  if (count === 1) return { bg: '#2563EB', border: '#1D4ED8', text: '#FFFFFF', fill: '#60A5FA' };
-  if (count === 2) return { bg: '#0F766E', border: '#115E59', text: '#FFFFFF', fill: '#2DD4BF' };
-  return { bg: '#E31E24', border: '#991B1B', text: '#FFFFFF', fill: '#F87171' };
+  if (!count || count <= 0) return { bg: '#CBD5E1', border: '#64748B', text: '#475569', fill: '#F1F5F9', fillOpacity: 0.45 };
+  if (count === 1) return { bg: '#2563EB', border: '#1E40AF', text: '#FFFFFF', fill: '#3B82F6', fillOpacity: 0.62 };
+  if (count === 2) return { bg: '#0F766E', border: '#115E59', text: '#FFFFFF', fill: '#14B8A6', fillOpacity: 0.68 };
+  return { bg: '#E31E24', border: '#991B1B', text: '#FFFFFF', fill: '#EF4444', fillOpacity: 0.72 };
 };
 
 export default function IndiaDistributionMap({ stateDistribution = [] }) {
@@ -62,27 +70,18 @@ export default function IndiaDistributionMap({ stateDistribution = [] }) {
       center: [21.5, 79.0],
       zoom: 4,
       minZoom: 3.5,
-      maxZoom: 10,
+      maxZoom: 12,
       zoomControl: true,
-      scrollWheelZoom: false,
+      touchZoom: true,
+      doubleClickZoom: true,
+      scrollWheelZoom: true,
+      dragging: true,
     });
 
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
       attribution: '&copy; Esri',
       maxZoom: 18,
     }).addTo(map);
-
-    if (indiaBoundary) {
-      L.geoJSON(indiaBoundary, {
-        style: {
-          color: '#18448C',
-          weight: 2,
-          opacity: 0.7,
-          fillColor: '#18448C',
-          fillOpacity: 0.04,
-        },
-      }).addTo(map);
-    }
 
     map.fitBounds(INDIA_BOUNDS, { padding: [12, 12] });
     layerGroupRef.current = L.layerGroup().addTo(map);
@@ -109,38 +108,84 @@ export default function IndiaDistributionMap({ stateDistribution = [] }) {
       distByState[s.state] = s;
     });
 
+    // 1. Render all Indian state polygons with borders and choropleth fill
+    if (indiaStates) {
+      const geoLayer = L.geoJSON(indiaStates, {
+        style: (feature) => {
+          const stateName = normalizeStateName(feature.properties?.NAME_1);
+          const item = distByState[stateName];
+          const count = getMetricValue(item);
+          const colors = getIntensityColor(count);
+          const isSelected = selectedState?.state === stateName;
+
+          return {
+            color: isSelected ? '#0F172A' : '#334155',
+            weight: isSelected ? 2.5 : 1.1,
+            opacity: isSelected ? 1 : 0.75,
+            fillColor: colors.fill,
+            fillOpacity: isSelected ? Math.min(colors.fillOpacity + 0.15, 0.9) : colors.fillOpacity,
+          };
+        },
+        onEachFeature: (feature, layer) => {
+          const stateName = normalizeStateName(feature.properties?.NAME_1);
+          const item = distByState[stateName] || {
+            state: stateName,
+            trainersCount: 0,
+            centresCount: 0,
+            bookingsCount: 0,
+            trainers: [],
+            centres: [],
+          };
+
+          const popupHtml = `
+            <div style="font-family:Inter,sans-serif;min-width:160px;">
+              <div style="font-weight:800;font-size:12px;color:#0f172a;margin-bottom:4px;">${stateName}</div>
+              <div style="font-size:11px;color:#334155;">Trainers: <b>${item.trainersCount}</b></div>
+              <div style="font-size:11px;color:#334155;">Centres: <b>${item.centresCount}</b></div>
+              <div style="font-size:11px;color:#334155;">Sessions: <b>${item.bookingsCount}</b></div>
+            </div>
+          `;
+          layer.bindPopup(popupHtml);
+
+          layer.on({
+            mouseover: (e) => {
+              e.target.setStyle({ weight: 2.2, color: '#0F172A' });
+            },
+            mouseout: (e) => {
+              geoLayer.resetStyle(e.target);
+            },
+            click: () => {
+              setSelectedState(item);
+            },
+          });
+        },
+      });
+      geoLayer.addTo(group);
+    }
+
+    // 2. Render centered numeric badges on active states
     Object.entries(STATE_CENTROIDS).forEach(([stateName, coords]) => {
       const item = distByState[stateName];
       const count = getMetricValue(item);
       if (count <= 0) return;
 
       const colors = getIntensityColor(count);
-      const radiusMeters = 75000 + Math.min(count, 6) * 24000;
-
-      const circle = L.circle(coords, {
-        radius: radiusMeters,
-        color: colors.border,
-        weight: 1.5,
-        fillColor: colors.fill,
-        fillOpacity: 0.32,
-      });
 
       const badgeIcon = L.divIcon({
         className: 'custom-hdfc-pin',
         html: `
           <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);cursor:pointer;">
             <div style="
-              min-width:26px;height:26px;padding:0 6px;border-radius:9999px;
+              min-width:24px;height:24px;padding:0 5px;border-radius:9999px;
               background:${colors.bg};border:2px solid #ffffff;color:${colors.text};
               font-weight:800;font-size:11px;display:flex;align-items:center;justify-content:center;
-              box-shadow:0 3px 8px rgba(15,23,42,0.3);
+              box-shadow:0 3px 8px rgba(15,23,42,0.35);
             ">${count}</div>
             <div style="
-              margin-top:2px;padding:1px 5px;border-radius:4px;
-              background:rgba(255,255,255,0.94);color:#0f172a;
-              font-weight:700;font-size:9px;white-space:nowrap;
+              margin-top:1px;padding:0px 4px;border-radius:4px;
+              background:rgba(255,255,255,0.92);color:#0f172a;
+              font-weight:700;font-size:8px;white-space:nowrap;
               border:1px solid rgba(148,163,184,0.35);
-              box-shadow:0 1px 2px rgba(0,0,0,0.08);
             ">${stateName}</div>
           </div>
         `,
@@ -149,28 +194,10 @@ export default function IndiaDistributionMap({ stateDistribution = [] }) {
       });
 
       const marker = L.marker(coords, { icon: badgeIcon });
-
-      const popupHtml = `
-        <div style="font-family:Inter,sans-serif;min-width:160px;">
-          <div style="font-weight:800;font-size:12px;color:#0f172a;margin-bottom:4px;">${stateName}</div>
-          <div style="font-size:11px;color:#334155;">Trainers: <b>${item.trainersCount}</b></div>
-          <div style="font-size:11px;color:#334155;">Centres: <b>${item.centresCount}</b></div>
-          <div style="font-size:11px;color:#334155;">Sessions: <b>${item.bookingsCount}</b></div>
-        </div>
-      `;
-      marker.bindPopup(popupHtml);
-
-      const handleSelect = () => {
-        setSelectedState(item);
-      };
-
-      circle.on('click', handleSelect);
-      marker.on('click', handleSelect);
-
-      circle.addTo(group);
+      marker.on('click', () => setSelectedState(item));
       marker.addTo(group);
     });
-  }, [stateDistribution, metric]);
+  }, [stateDistribution, metric, selectedState]);
 
   const activeStateDetail =
     selectedState ||
@@ -187,7 +214,7 @@ export default function IndiaDistributionMap({ stateDistribution = [] }) {
             India State-Wise Distribution Map
           </h2>
           <p className="text-[11px] text-slate-500">
-            Color-coded by count with numbers centered on each state. Tap any state for details.
+            States are outlined and filled by density with exact counts centered. Tap any state for details.
           </p>
         </div>
 
@@ -234,13 +261,16 @@ export default function IndiaDistributionMap({ stateDistribution = [] }) {
           {/* Color Legend */}
           <div className="absolute bottom-3 left-3 z-20 bg-white/95 backdrop-blur-xs border border-slate-200 rounded-xl px-2.5 py-1.5 shadow-sm flex items-center gap-2.5 text-[10px] font-bold text-slate-700">
             <span className="flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#2563EB] inline-block" /> 1
+              <span className="w-2.5 h-2.5 rounded-full bg-[#E2E8F0] border border-slate-400 inline-block" /> 0
             </span>
             <span className="flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#0F766E] inline-block" /> 2
+              <span className="w-2.5 h-2.5 rounded-full bg-[#3B82F6] inline-block" /> 1
             </span>
             <span className="flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#E31E24] inline-block" /> 3+
+              <span className="w-2.5 h-2.5 rounded-full bg-[#14B8A6] inline-block" /> 2
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#EF4444] inline-block" /> 3+
             </span>
           </div>
         </div>
