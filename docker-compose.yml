@@ -1,0 +1,36 @@
+version: '3.8'
+
+services:
+  hdfc-career-hub:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: hdfc-career-hub
+    restart: unless-stopped
+    ports:
+      - "5004:5004"   # Frontend & NGINX reverse proxy (served under /vc)
+      - "5003:5003"   # Backend Node.js API (served under /vt)
+    environment:
+      PORT: "5003"
+      NODE_ENV: "production"
+      MONGODB_URI: "mongodb+srv://divyanshmishraniit:Coupdetat27@cluster0.clrhhmp.mongodb.net/hdfc-placement-internship?appName=Cluster0"
+      JWT_SECRET: "hdfc_bank_super_secure_jwt_secret_key_2026"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:5004/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+  # Optional local MongoDB service (uncomment if you wish to run a self-contained local MongoDB instead of MongoDB Atlas)
+  # mongodb:
+  #   image: mongo:7.0
+  #   container_name: hdfc-mongodb
+  #   restart: unless-stopped
+  #   ports:
+  #     - "27017:27017"
+  #   volumes:
+  #     - mongo_data:/data/db
+
+# volumes:
+#   mongo_data:
