@@ -8,6 +8,9 @@ export const getApiBase = () => {
   if (typeof window !== 'undefined' && window.Capacitor && window.Capacitor.isNativePlatform()) {
     return CLOUDFLARE_API_URL;
   }
+  if (import.meta.env.VITE_API_URL) {
+    return import.meta.env.VITE_API_URL.replace(/\/+$/, '');
+  }
   return '/vt/api';
 };
 
