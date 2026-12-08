@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, CalendarCheck, AlertTriangle, Clock, MapPin, UserCheck, Ban, Loader2 } from 'lucide-react';
+import { X, CalendarCheck, AlertTriangle, Clock, MapPin, UserCheck, Ban, Loader2, Search } from 'lucide-react';
 import { api } from '../api';
 
 const getTomorrowDate = () => {
@@ -26,6 +26,7 @@ export default function BookTrainingModal({ isOpen, onClose, centres = [], onBoo
   const [selectedTrainerId, setSelectedTrainerId] = useState('');
 
   const [trainers, setTrainers] = useState([]);
+  const [trainerSearch, setTrainerSearch] = useState('');
   const [loadingTrainers, setLoadingTrainers] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -36,6 +37,7 @@ export default function BookTrainingModal({ isOpen, onClose, centres = [], onBoo
   useEffect(() => {
     if (!isOpen) return;
     setError('');
+    setTrainerSearch('');
     if (editingBooking) {
       setTitle(editingBooking.title || '');
       setTopic(editingBooking.topic || '');
@@ -350,71 +352,141 @@ export default function BookTrainingModal({ isOpen, onClose, centres = [], onBoo
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-60 overflow-y-auto pr-1">
-                {trainers.map((t) => {
-                  const isAvailable = t.isAvailable;
-                  const isSelected = selectedTrainerId === t._id;
+              {/* Search Trainer */}
+              <div className="relative mb-2.5">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  placeholder="Search trainer by name, ID, domain, or location..."
+                  value={trainerSearch}
+                  onChange={(e) => setTrainerSearch(e.target.value)}
+                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white focus:border-tvs-blue"
+                />
+              </div>
 
-                  if (!isAvailable) {
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-60 overflow-y-auto pr-1">
+                {(() => {
+                  const selectedCentre = centres.find((c) => c._id === centreId);
+                  const centreTokens = [
+                    selectedCentre?.city,
+                    selectedCentre?.state,
+                    ...(selectedCentre?.city ? selectedCentre.city.split(/\s+/) : []),
+                  ]
+                    .map((s) => String(s || '').toLowerCase().trim())
+                    .filter((s) => s.length >= 4);
+
+                  const isLocationMatch = (t) => {
+                    const loc = String(t.location || '').toLowerCase();
+                    if (!loc || centreTokens.length === 0) return false;
+                    return centreTokens.some((tok) => loc.includes(tok));
+                  };
+
+                  const q = trainerSearch.toLowerCase().trim();
+                  const filtered = trainers.filter((t) => {
+                    if (!q) return true;
+                    return (
+                      t.user?.name?.toLowerCase().includes(q) ||
+                      t.employeeCode?.toLowerCase().includes(q) ||
+                      t.department?.toLowerCase().includes(q) ||
+                      t.designation?.toLowerCase().includes(q) ||
+                      t.location?.toLowerCase().includes(q)
+                    );
+                  });
+
+                  const sorted = [...filtered].sort((a, b) => {
+                    if (a.isAvailable !== b.isAvailable) return a.isAvailable ? -1 : 1;
+                    const aLocal = isLocationMatch(a);
+                    const bLocal = isLocationMatch(b);
+                    if (aLocal !== bLocal) return aLocal ? -1 : 1;
+                    return String(a.user?.name || '').localeCompare(String(b.user?.name || ''));
+                  });
+
+                  if (sorted.length === 0) {
+                    return (
+                      <div className="sm:col-span-2 py-6 text-center text-xs text-slate-400">
+                        No trainers match &ldquo;{trainerSearch}&rdquo;.
+                      </div>
+                    );
+                  }
+
+                  return sorted.map((t) => {
+                    const isAvailable = t.isAvailable;
+                    const isSelected = selectedTrainerId === t._id;
+                    const localMatch = isLocationMatch(t);
+
+                    if (!isAvailable) {
+                      return (
+                        <button
+                          key={t._id}
+                          type="button"
+                          disabled
+                          aria-disabled="true"
+                          className="p-3 rounded-xl border-2 border-red-400 bg-red-50 text-left cursor-not-allowed opacity-90 select-none transition-none"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-xs font-extrabold text-red-900 truncate">{t.user?.name}</div>
+                              <div className="text-[10px] text-red-700 truncate">{t.department}</div>
+                            </div>
+                            <span className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-extrabold uppercase">
+                              <Ban className="w-2.5 h-2.5" /> Unavailable
+                            </span>
+                          </div>
+                          {t.location && (
+                            <div className="mt-1 text-[10px] text-red-800 flex items-center gap-1 truncate">
+                              <MapPin className="w-3 h-3 shrink-0" /> {t.location}
+                            </div>
+                          )}
+                          {t.conflictingBooking && (
+                            <div className="mt-1.5 pt-1.5 border-t border-red-200 text-[10px] text-red-800 space-y-0.5">
+                              <div className="font-bold flex items-center gap-1">
+                                <Clock className="w-3 h-3 shrink-0" />
+                                Booked: {t.conflictingBooking.startTime} – {t.conflictingBooking.endTime}
+                              </div>
+                              <div className="truncate flex items-center gap-1 text-red-700">
+                                <MapPin className="w-3 h-3 shrink-0" />
+                                {t.conflictingBooking.centreName}
+                              </div>
+                            </div>
+                          )}
+                        </button>
+                      );
+                    }
+
                     return (
                       <button
                         key={t._id}
                         type="button"
-                        disabled
-                        aria-disabled="true"
-                        className="p-3 rounded-xl border-2 border-red-400 bg-red-50 text-left cursor-not-allowed opacity-90 select-none transition-none"
+                        onClick={() => setSelectedTrainerId(t._id)}
+                        className={`p-3 rounded-xl border-2 text-left transition-all ${
+                          isSelected
+                            ? 'border-tvs-blue bg-blue-50/70 ring-2 ring-tvs-blue/20'
+                            : 'border-slate-200 bg-white hover:border-tvs-blue/50 hover:bg-slate-50'
+                        }`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <div className="text-xs font-extrabold text-red-900 truncate">{t.user?.name}</div>
-                            <div className="text-[10px] text-red-700 truncate">{t.department}</div>
+                            <div className="text-xs font-extrabold text-slate-900 truncate">{t.user?.name}</div>
+                            <div className="text-[10px] text-slate-500 truncate">{t.department}</div>
                           </div>
-                          <span className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-extrabold uppercase">
-                            <Ban className="w-2.5 h-2.5" /> Unavailable
-                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {localMatch && (
+                              <span className="px-1.5 py-0.5 rounded bg-blue-50 text-tvs-blue border border-blue-200 text-[9px] font-extrabold uppercase">
+                                Local
+                              </span>
+                            )}
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-extrabold uppercase">
+                              Available
+                            </span>
+                          </div>
                         </div>
-                        {t.conflictingBooking && (
-                          <div className="mt-2 pt-1.5 border-t border-red-200 text-[10px] text-red-800 space-y-0.5">
-                            <div className="font-bold flex items-center gap-1">
-                              <Clock className="w-3 h-3 shrink-0" />
-                              Booked: {t.conflictingBooking.startTime} – {t.conflictingBooking.endTime}
-                            </div>
-                            <div className="truncate flex items-center gap-1 text-red-700">
-                              <MapPin className="w-3 h-3 shrink-0" />
-                              {t.conflictingBooking.centreName}
-                            </div>
-                          </div>
-                        )}
+                        <div className="mt-1.5 text-[10px] text-slate-500 truncate">
+                          {t.location ? `${t.location} • ` : ''}{t.employeeCode}
+                        </div>
                       </button>
                     );
-                  }
-
-                  return (
-                    <button
-                      key={t._id}
-                      type="button"
-                      onClick={() => setSelectedTrainerId(t._id)}
-                      className={`p-3 rounded-xl border-2 text-left transition-all ${
-                        isSelected
-                          ? 'border-tvs-blue bg-blue-50/70 ring-2 ring-tvs-blue/20'
-                          : 'border-slate-200 bg-white hover:border-tvs-blue/50 hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="text-xs font-extrabold text-slate-900 truncate">{t.user?.name}</div>
-                          <div className="text-[10px] text-slate-500 truncate">{t.department}</div>
-                        </div>
-                        <span className="shrink-0 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-extrabold uppercase">
-                          Available
-                        </span>
-                      </div>
-                      <div className="mt-1.5 text-[10px] text-slate-500 truncate">
-                        {t.designation} &bull; {t.employeeCode}
-                      </div>
-                    </button>
-                  );
-                })}
+                  });
+                })()}
               </div>
             </div>
 

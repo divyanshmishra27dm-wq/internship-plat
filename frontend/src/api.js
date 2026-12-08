@@ -219,6 +219,30 @@ export const api = {
   markNotificationRead: (id) => request(`/notifications/${id}/read`, { method: 'PUT' }),
   markAllNotificationsRead: () => request('/notifications/read-all', { method: 'PUT' }),
 
+  // Superadmin (/admin)
+  superAdminLogin: (username, password) => request('/superadmin/login', {
+    method: 'POST',
+    body: JSON.stringify({ username, password }),
+  }),
+  getSuperAdminAnalytics: async (month) => {
+    const token = localStorage.getItem('tvs_superadmin_token');
+    const baseUrl = getApiBase();
+    const qs = month ? `?month=${encodeURIComponent(month)}` : '';
+    const res = await fetch(`${baseUrl}/superadmin/analytics${qs}`, {
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data.message || `Request failed with status ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  },
+
   // Admin
   resetSeedData: () => request('/admin/reset-seed', { method: 'POST' }),
 };

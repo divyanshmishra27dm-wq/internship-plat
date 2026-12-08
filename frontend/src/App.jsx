@@ -6,10 +6,19 @@ import DeliveryHeadView from './views/DeliveryHeadView';
 import MentorView from './views/MentorView';
 import TrainerAttendancePage from './views/TrainerAttendancePage';
 import TrainerAttendanceHistory from './views/TrainerAttendanceHistory';
+import SuperAdminView from './views/SuperAdminView';
 import tvsLogo from './assets/tvs-logo.png';
 import { api, getStoredUser, clearAuth, setStoredUser } from './api';
 
 export default function App() {
+  const isSuperAdminRoute =
+    typeof window !== 'undefined' &&
+    (window.location.pathname === '/admin' || window.location.pathname.startsWith('/admin/'));
+
+  if (isSuperAdminRoute) {
+    return <SuperAdminView />;
+  }
+
   const [currentUser, setCurrentUser] = useState(null);
   const [currentView, setCurrentView] = useState(() => localStorage.getItem('tvs_active_view') || 'bookings');
   const [loading, setLoading] = useState(true);

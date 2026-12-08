@@ -14,6 +14,7 @@ const studentRoutes = require('./routes/studentRoutes');
 const grievanceRoutes = require('./routes/grievanceRoutes');
 const bookingRoutes = require('./routes/bookingRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
+const superAdminRoutes = require('./routes/superAdminRoutes');
 
 const app = express();
 
@@ -42,6 +43,7 @@ apiRouter.use('/student', studentRoutes);
 apiRouter.use('/grievances', grievanceRoutes);
 apiRouter.use('/bookings', bookingRoutes);
 apiRouter.use('/notifications', notificationRoutes);
+apiRouter.use('/superadmin', superAdminRoutes);
 
 // Health check handler
 const healthCheckHandler = (req, res) => {
